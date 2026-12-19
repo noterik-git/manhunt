@@ -56,13 +56,6 @@ const state = {
   resultShown: false,
 };
 
-const MOVEMENT_LABELS = {
-  walk: 'Walk',
-  publicTransport: 'Public transport',
-  bike: 'Bike',
-  esScooter: 'E-scooter',
-};
-
 const DEFAULT_CENTER = [47.4979, 19.0402]; // Budapest city centre (host adjusts)
 
 // View cone drawn around the player's live location.
@@ -318,15 +311,6 @@ function applyTemplate(id) {
   $('areaRadius').value = s.area.radiusM;
   $('radiusOut').textContent = s.area.radiusM;
   $('returnMin').value = s.boundary.returnMin;
-  $('catchMethod').value = s.catchMethod;
-
-  const setCheck = (elId, on) => { $(elId).checked = !!on; };
-  setCheck('hv-walk', s.movement.hunters.includes('walk'));
-  setCheck('hv-publicTransport', s.movement.hunters.includes('publicTransport'));
-  setCheck('hv-bike', s.movement.hunters.includes('bike'));
-  setCheck('hv-esScooter', s.movement.hunters.includes('esScooter'));
-  setCheck('rv-walk', s.movement.runners.includes('walk'));
-  setCheck('rv-publicTransport', s.movement.runners.includes('publicTransport'));
 
   if (s.base) setBase(s.base.lat, s.base.lng, ''); else clearBase();
   refreshCreateBoundary(true);
@@ -544,7 +528,6 @@ function updateRadiusCircle() {
 /* ================================================================== */
 
 function collectSettings() {
-  const checked = (id) => $(id).checked;
   return {
     durationMin: Number($('durationMin').value) || 120,
     hunterCount: Number($('hunterCount').value) || 3,
@@ -557,11 +540,6 @@ function collectSettings() {
     },
     base: state.base,
     runnerPairs: true,
-    movement: {
-      hunters: ['walk', 'publicTransport', 'bike', 'esScooter'].filter((m) => checked('hv-' + m)),
-      runners: ['walk', 'publicTransport'].filter((m) => checked('rv-' + m)),
-    },
-    catchMethod: $('catchMethod').value,
     boundary: {
       warningEnabled: true,
       returnMin: Number($('returnMin').value) || 10,
@@ -736,9 +714,6 @@ function renderSettings(container, s) {
     ['Hunters requested', String(s.hunterCount)],
     ['Escape time', s.escapeMin + ' min'],
     ['Runner pairs', s.runnerPairs ? 'On' : 'Off'],
-    ['Hunter movement', s.movement.hunters.map((m) => MOVEMENT_LABELS[m]).join(', ') || '—'],
-    ['Runner movement', s.movement.runners.map((m) => MOVEMENT_LABELS[m]).join(', ') || '—'],
-    ['Catch method', s.catchMethod === 'touch' ? 'Physical touch' : 'Tag'],
     ['Boundary return', s.boundary.warningEnabled ? s.boundary.returnMin + ' min warning' : 'Off'],
     ['Area', s.area.name || '—'],
     ['Base location', s.base ? s.base.lat.toFixed(4) + ', ' + s.base.lng.toFixed(4) : 'Not set'],
@@ -765,9 +740,7 @@ function renderGame(party) {
   $('roleName').textContent = roleLabel(role).toUpperCase();
   let detail = '';
   if (role === 'hunter') {
-    detail = party.settings.catchMethod === 'touch'
-      ? 'Track pairs by distance. Catch by touch.'
-      : 'Track pairs by distance. Catch by tag.';
+    detail = 'Track pairs by distance. Catch them up close.';
   } else if (role === 'runner') {
     detail = me && me.pair ? 'Runner pair ' + me.pair : 'Escape and survive.';
   } else {

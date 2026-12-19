@@ -22,13 +22,13 @@ and are lost when the server restarts (acceptable for this first version).
 - Create flow with host name, game name, and a **Choose Template** button
   (templates are picked here, including **Ádi Manhunt**)
 - **Save as Template**: the current form — game name, exact circle center,
-  radius, duration, hunters, escape time, movement, catch method and boundary
-  settings — can be saved from the create screen as a reusable JSON template
-  and picked from **Choose Template** on later visits
+  radius, duration, hunters, escape time and boundary settings — can be saved
+  from the create screen as a reusable JSON template and picked from
+  **Choose Template** on later visits
 - Two auto-generated 4-digit codes per lobby: big players code (runner) and
   small seekers code (hunter)
 - Configurable game creation: duration, hunters, escape time, play area & base,
-  movement rules, catch method, and boundary return period
+  and boundary return period
 - Saved template **Ádi Manhunt** ("Ready to hunt.")
 - Account-free joining via code and display name; the code used sets the role
 - The host is a **seeker (hunter)** by default
@@ -136,9 +136,8 @@ Manhunt/
   the current form in `data/custom-templates.json` on the server (override the
   path with the optional `MANHUNT_TEMPLATES_FILE` environment variable). Each
   saved template records the game name, exact circle center/base coordinates,
-  radius, duration, hunters, escape time, movement rules, catch method, boundary
-  return period, and appears in **Choose Template** on later
-  visits.
+  radius, duration, hunters, escape time, and boundary return period, and
+  appears in **Choose Template** on later visits.
 - **Live GPS tracking.** Each player broadcasts their position every few seconds.
   A hunter's client receives **distances only** (the runner panel), never live
   coordinates — exact runner locations reach hunters only through the scheduled

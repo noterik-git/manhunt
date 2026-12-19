@@ -113,11 +113,6 @@
       },
       "base": null,
       "runnerPairs": true,
-      "movement": {
-        "hunters": ["walk", "publicTransport", "bike", "esScooter"],
-        "runners": ["walk", "publicTransport"]
-      },
-      "catchMethod": "touch",
       "boundary": {
         "warningEnabled": true,
         "returnMin": 10

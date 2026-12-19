@@ -42,7 +42,10 @@ function loadCustomTemplates() {
         .map((t) => {
           if (!t.settings || typeof t.settings !== 'object') return t;
           const settings = { ...t.settings };
+          // Drop obsolete fields from older saved templates.
           delete settings.missions;
+          delete settings.movement;
+          delete settings.catchMethod;
           return { ...t, settings };
         })
       : [];
@@ -256,19 +259,9 @@ function normalizeBoundary(input) {
   return { note: text(input.note, 240), areas, edges, permittedRoutes };
 }
 
-const ALLOWED_HUNTER_MOVES = ['walk', 'publicTransport', 'bike', 'esScooter'];
-const ALLOWED_RUNNER_MOVES = ['walk', 'publicTransport'];
-
-function pickMoves(list, allowed, fallback) {
-  if (!Array.isArray(list)) return fallback.slice();
-  const filtered = list.filter((m) => allowed.includes(m));
-  return filtered.length ? filtered : fallback.slice();
-}
-
 function normalizeSettings(input = {}) {
   const s = input && typeof input === 'object' ? input : {};
   const area = s.area && typeof s.area === 'object' ? s.area : {};
-  const movement = s.movement && typeof s.movement === 'object' ? s.movement : {};
   const boundary = s.boundary && typeof s.boundary === 'object' ? s.boundary : {};
 
   return {
@@ -283,11 +276,6 @@ function normalizeSettings(input = {}) {
     },
     base: latLng(s.base),
     runnerPairs: s.runnerPairs !== false,
-    movement: {
-      hunters: pickMoves(movement.hunters, ALLOWED_HUNTER_MOVES, ALLOWED_HUNTER_MOVES),
-      runners: pickMoves(movement.runners, ALLOWED_RUNNER_MOVES, ALLOWED_RUNNER_MOVES),
-    },
-    catchMethod: s.catchMethod === 'tag' ? 'tag' : 'touch',
     boundary: {
       warningEnabled: boundary.warningEnabled !== false,
       returnMin: num(boundary.returnMin, 10, 1, 60),

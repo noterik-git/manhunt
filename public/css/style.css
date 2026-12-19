@@ -434,36 +434,6 @@ select.input {
   background: var(--red);
 }
 
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  user-select: none;
-  min-height: 44px;
-  transition: border-color 0.18s var(--ease), background 0.18s, color 0.18s;
-}
-.chip input { position: absolute; opacity: 0; pointer-events: none; }
-.chip:has(input:checked) {
-  border-color: rgba(229, 72, 77, 0.5);
-  background: var(--red-dim);
-  color: #ffd7d7;
-}
-.chip:has(input:checked)::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--red-bright);
-}
-
 .error {
   color: var(--red-bright);
   font-size: 13px;
