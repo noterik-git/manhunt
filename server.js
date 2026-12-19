@@ -37,7 +37,14 @@ function loadCustomTemplates() {
     const raw = fs.readFileSync(CUSTOM_TEMPLATES_FILE, 'utf8');
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
-      ? parsed.filter((t) => t && typeof t === 'object' && t.id && t.settings)
+      ? parsed
+        .filter((t) => t && typeof t === 'object' && t.id && t.settings)
+        .map((t) => {
+          if (!t.settings || typeof t.settings !== 'object') return t;
+          const settings = { ...t.settings };
+          delete settings.missions;
+          return { ...t, settings };
+        })
       : [];
   } catch (err) {
     if (err.code !== 'ENOENT') {
@@ -262,7 +269,6 @@ function normalizeSettings(input = {}) {
   const s = input && typeof input === 'object' ? input : {};
   const area = s.area && typeof s.area === 'object' ? s.area : {};
   const movement = s.movement && typeof s.movement === 'object' ? s.movement : {};
-  const missions = s.missions && typeof s.missions === 'object' ? s.missions : {};
   const boundary = s.boundary && typeof s.boundary === 'object' ? s.boundary : {};
 
   return {
@@ -285,13 +291,6 @@ function normalizeSettings(input = {}) {
     boundary: {
       warningEnabled: boundary.warningEnabled !== false,
       returnMin: num(boundary.returnMin, 10, 1, 60),
-    },
-    missions: {
-      enabled: !!missions.enabled,
-      pointsEnabled: !!missions.pointsEnabled,
-      eliminationEnabled: !!missions.eliminationEnabled,
-      returnMissionEnabled: !!missions.returnMissionEnabled,
-      notes: String(missions.notes || '').slice(0, 240),
     },
   };
 }
@@ -340,24 +339,21 @@ function pairStats(party) {
     if (!groups.has(player.pair)) groups.set(player.pair, []);
     groups.get(player.pair).push(player);
   }
-  const points = party.pointsByPair || {};
   const revived = party.reviveUsed || {};
   return [...groups.entries()].map(([pair, members]) => ({
     pair,
-    points: Number(points[pair]) || 0,
     alive: !members.some((m) => m.caught),
     revived: !!revived[pair],
   }));
 }
 
 /**
- * Surviving pairs rank above eliminated pairs; points break ties in
- * descending order, and the pair number is the final stable tie-breaker.
+ * Surviving pairs rank above eliminated pairs; pair number is the stable
+ * tie-breaker within each group.
  */
 function leaderboard(party) {
   return pairStats(party).sort((a, b) => {
     if (a.alive !== b.alive) return a.alive ? -1 : 1;
-    if (b.points !== a.points) return b.points - a.points;
     return a.pair - b.pair;
   });
 }
@@ -425,11 +421,6 @@ function pushChat(party, message) {
 // only refreshed every few seconds.
 const CATCH_RADIUS_M = 15;
 const CATCH_TOLERANCE_M = 10;
-
-// The mission code is deliberately simple for this version. It is only ever
-// compared server-side; the value is never included in sanitized party state.
-const MISSION_CODE = '1234';
-const MISSION_POINTS = 1;
 
 /** Great-circle distance in metres between two {lat,lng} points, or null. */
 function geoDistance(a, b) {
@@ -610,9 +601,7 @@ function beginGame(party) {
   party.revealed = [];
   party.revealedAt = null;
   party.nextRevealAt = party.huntStartsAt + REVEAL_INTERVAL_MS;
-  // Per-game, per-pair scoring and revival state.
-  party.pointsByPair = {};
-  party.missionClaims = {};
+  // Per-game, per-pair revival state.
   party.reviveUsed = {};
   party.reviveCodes = {};
   for (const p of party.players.values()) {
@@ -730,8 +719,6 @@ io.on('connection', (socket) => {
       revealTimer: null,
       endTimer: null,
       chat: [],
-      pointsByPair: {},
-      missionClaims: {},
       reviveUsed: {},
       reviveCodes: {},
       players: new Map(),
@@ -998,51 +985,6 @@ io.on('connection', (socket) => {
     cb({ ok: true });
   });
 
-  // Runner pairs can earn points by entering the mission code. Validation is
-  // entirely server-side: role, game state, code value and one claim per pair.
-  socket.on('mission:claim', (payload = {}, done) => {
-    const cb = ack(done);
-    const party = getPartyForSocket(socket);
-    if (!party) return cb({ ok: false, error: 'Not in a party.' });
-    if (party.status !== 'active') return cb({ ok: false, error: 'The game is not running.' });
-
-    const player = party.players.get(socket.data.playerId);
-    if (!player || player.role !== 'runner') {
-      return cb({ ok: false, error: 'Only runners can complete missions.' });
-    }
-    if (player.caught) {
-      return cb({ ok: false, error: 'Eliminated pairs cannot score.' });
-    }
-    const pair = Number(player.pair);
-    if (!pair) return cb({ ok: false, error: 'Join a runner pair first.' });
-
-    const code = String(payload.code || '').trim();
-    if (!/^\d{4}$/.test(code)) return cb({ ok: false, error: 'Enter the 4-digit mission code.' });
-
-    if (!party.missionClaims) party.missionClaims = {};
-    if (party.missionClaims[pair]) {
-      return cb({ ok: false, error: 'Your pair already claimed this mission.' });
-    }
-    if (code !== MISSION_CODE) return cb({ ok: false, error: 'Incorrect mission code.' });
-
-    party.missionClaims[pair] = true;
-    if (!party.pointsByPair) party.pointsByPair = {};
-    party.pointsByPair[pair] = (Number(party.pointsByPair[pair]) || 0) + MISSION_POINTS;
-
-    const message = pushChat(party, {
-      id: crypto.randomUUID(),
-      kind: 'log',
-      fromId: player.id,
-      from: player.name,
-      role: 'runner',
-      text: `RUNNER ${pair} completed the mission (+${MISSION_POINTS} point)`,
-      at: Date.now(),
-    });
-    io.to(party.id).emit('chat:message', message);
-    broadcast(party);
-    cb({ ok: true, points: party.pointsByPair[pair] });
-  });
-
   // A caught pair can use its one-time revival code while at least one other
   // pair is still active. A pair that already revived stays out for good if
   // it is caught again.
@@ -1199,5 +1141,4 @@ module.exports = {
   scheduleParty,
   clearPartyTimers,
   REVEAL_INTERVAL_MS,
-  MISSION_CODE,
 };

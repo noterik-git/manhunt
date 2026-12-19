@@ -22,13 +22,13 @@ and are lost when the server restarts (acceptable for this first version).
 - Create flow with host name, game name, and a **Choose Template** button
   (templates are picked here, including **Ádi Manhunt**)
 - **Save as Template**: the current form — game name, exact circle center,
-  radius, duration, hunters, escape time, movement, catch method, boundary and
-  mission settings — can be saved from the create screen as a reusable JSON
-  template and picked from **Choose Template** on later visits
+  radius, duration, hunters, escape time, movement, catch method and boundary
+  settings — can be saved from the create screen as a reusable JSON template
+  and picked from **Choose Template** on later visits
 - Two auto-generated 4-digit codes per lobby: big players code (runner) and
   small seekers code (hunter)
 - Configurable game creation: duration, hunters, escape time, play area & base,
-  movement rules, catch method, boundary return period, and missions
+  movement rules, catch method, and boundary return period
 - Saved template **Ádi Manhunt** ("Ready to hunt.")
 - Account-free joining via code and display name; the code used sets the role
 - The host is a **seeker (hunter)** by default
@@ -48,12 +48,9 @@ and are lost when the server restarts (acceptable for this first version).
   location of each active runner pair as a red pin. The pins are replaced at the
   next reveal.
 - Hunter chat and game log (hunters post, everyone reads)
-- **Mission codes and points**: runner pairs open the **Points** panel and enter
-  the current 4-digit mission code (currently `1234`) to earn **1 point**.
-  Each pair can claim a code once per game and the server validates every claim.
 - **Leaderboard**: a **Ranks** button opens an anonymous leaderboard for both
-  roles. Surviving pairs rank above eliminated pairs, then by points descending
-  (`1. RUNNER 1 — Alive — 3 points`).
+  roles. Surviving pairs rank above eliminated pairs, then by pair number
+  (`1. RUNNER 1 — Alive`).
 - Proximity catch: a hunter within reach gets a **Catch** button; catching a pair
   eliminates both of its runners, stops their tracking and shows them
   **RETURN TO BASE**
@@ -100,8 +97,7 @@ environment variable.
    anonymous numbered pairs.
 5. The host taps **Start Game**. The state syncs to every phone and the
    full-screen map takes over.
-6. Runners can tap **Points** and enter the mission code to score. Everyone can
-   tap **Ranks** to see the anonymous pair leaderboard.
+6. Everyone can tap **Ranks** to see the anonymous pair leaderboard.
 7. If a pair is caught while another pair is still running, its members can use
    their private revival code on the eliminated screen. A pair gets one revival
    per game.
@@ -141,12 +137,8 @@ Manhunt/
   path with the optional `MANHUNT_TEMPLATES_FILE` environment variable). Each
   saved template records the game name, exact circle center/base coordinates,
   radius, duration, hunters, escape time, movement rules, catch method, boundary
-  return period and mission toggles, and appears in **Choose Template** on later
+  return period, and appears in **Choose Template** on later
   visits.
-- **Mission codes and points are server-side.** The mission code is never sent
-  to clients. The server checks the role, that the game is running, that the code
-  is correct, and that the pair has not already claimed it before awarding a
-  point.
 - **Live GPS tracking.** Each player broadcasts their position every few seconds.
   A hunter's client receives **distances only** (the runner panel), never live
   coordinates — exact runner locations reach hunters only through the scheduled
@@ -156,8 +148,8 @@ Manhunt/
   logged to the chat. A caught pair with another pair still active is sent a
   private revival code; the server enforces the once-per-pair limit.
 - **Leaderboard ordering is server-side.** Pairs that are currently alive rank
-  first, followed by eliminated pairs; points sort each group in descending
-  order. Pair numbers stay anonymous (`RUNNER 1`, `RUNNER 2`, …).
+  first, followed by eliminated pairs, then by pair number. Pair numbers stay
+  anonymous (`RUNNER 1`, `RUNNER 2`, …).
 - **Timers and endings are server-authoritative.** The server sets the head-start
   and full-time timestamps and decides the winner; clients only render them. The
   main game timer does not run during the head start. Reveals fire every

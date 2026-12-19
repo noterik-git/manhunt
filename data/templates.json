@@ -121,13 +121,6 @@
       "boundary": {
         "warningEnabled": true,
         "returnMin": 10
-      },
-      "missions": {
-        "enabled": true,
-        "pointsEnabled": true,
-        "eliminationEnabled": true,
-        "returnMissionEnabled": true,
-        "notes": "Missions with points and elimination. One possible return mission."
       }
     }
   }

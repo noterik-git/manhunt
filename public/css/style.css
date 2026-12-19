@@ -1047,45 +1047,12 @@ select.input {
   background: var(--red-dim);
 }
 .pair-row__name { font-weight: 700; letter-spacing: 0.02em; }
-.pair-row__pts { font-size: 11px; color: var(--muted); }
 .pair-row__sep { color: var(--muted-2); }
 .pair-row__dist {
   margin-left: auto;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text);
-}
-
-/* ===================== MISSION CODE / POINTS ====================== */
-.code-form {
-  padding: 12px 14px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.code-form__score {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-.code-form__label {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.code-form__value { font-size: 15px; font-weight: 800; }
-.code-form__row { display: flex; gap: 8px; }
-.code-form__input { flex: 1; min-width: 0; }
-.code-form__submit {
-  flex: none;
-  min-height: 52px;
-  padding: 0 20px;
-  border-radius: var(--radius-sm);
 }
 
 /* ========================== LEADERBOARD =========================== */
@@ -1117,12 +1084,10 @@ select.input {
 }
 .board-row__name { font-weight: 700; letter-spacing: 0.02em; }
 .board-row__sep { color: var(--muted-2); }
-.board-row__state { color: var(--green); font-weight: 600; }
-.board-row__points {
+.board-row__state {
   margin-left: auto;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  color: var(--green);
+  font-weight: 600;
 }
 .board-row--out { opacity: 0.75; }
 .board-row--out .board-row__state { color: var(--red-bright); }

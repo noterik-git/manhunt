@@ -150,16 +150,6 @@
             <span class="field-hint">minutes to return after a boundary warning</span>
           </label>
 
-          <fieldset class="field">
-            <legend class="field-label">Missions</legend>
-            <div class="chips">
-              <label class="chip"><input type="checkbox" id="ms-enabled" checked /><span>Missions</span></label>
-              <label class="chip"><input type="checkbox" id="ms-points" checked /><span>Points</span></label>
-              <label class="chip"><input type="checkbox" id="ms-elimination" checked /><span>Elimination</span></label>
-              <label class="chip"><input type="checkbox" id="ms-return" checked /><span>Return mission</span></label>
-            </div>
-          </fieldset>
-
           <p id="create-error" class="error" hidden></p>
           <button type="submit" class="btn btn--primary btn--lg">Create Lobby</button>
         </form>
@@ -267,7 +257,6 @@
         <button id="rulesBtn" class="hud-btn" type="button">Rules</button>
         <button id="locateMeBtn" class="hud-btn" type="button">Locate</button>
         <button id="pairBtn" class="hud-btn" type="button" aria-expanded="false" hidden>Runners</button>
-        <button id="pointsBtn" class="hud-btn" type="button" aria-expanded="false" hidden>Points</button>
         <button id="boardBtn" class="hud-btn" type="button" aria-expanded="false">Ranks</button>
         <button id="chatBtn" class="hud-btn" type="button" aria-expanded="false">
           Chat<span id="chatUnread" class="hud-badge" hidden>0</span>
@@ -285,34 +274,11 @@
         <ul id="pair-list" class="pair-list"></ul>
       </section>
 
-      <section id="points-panel" class="panel panel--points" hidden aria-label="Mission code">
-        <header class="panel__head">
-          <div class="panel__heading">
-            <span class="panel__title">Mission code</span>
-            <span class="panel__hint">One claim per pair. Points are saved server-side.</span>
-          </div>
-          <button id="pointsClose" class="panel__close" type="button" aria-label="Close mission panel">&#10005;</button>
-        </header>
-        <form id="points-form" class="code-form" autocomplete="off">
-          <div class="code-form__score">
-            <span class="code-form__label">Your pair</span>
-            <span id="pairScore" class="code-form__value">RUNNER 1 &mdash; 0 points</span>
-          </div>
-          <div class="code-form__row">
-            <input id="pointsCode" class="input input--code code-form__input" type="text" maxlength="4"
-              placeholder="0000" inputmode="numeric" autocapitalize="off" autocorrect="off" spellcheck="false"
-              aria-label="Mission code" />
-            <button id="pointsSubmit" class="btn btn--primary code-form__submit" type="submit">Claim</button>
-          </div>
-          <p id="pointsError" class="error" hidden></p>
-        </form>
-      </section>
-
       <section id="board-panel" class="panel panel--board" hidden aria-label="Leaderboard">
         <header class="panel__head">
           <div class="panel__heading">
             <span class="panel__title">Leaderboard</span>
-            <span class="panel__hint">Alive pairs first, then points.</span>
+            <span class="panel__hint">Alive pairs first.</span>
           </div>
           <button id="boardClose" class="panel__close" type="button" aria-label="Close leaderboard">&#10005;</button>
         </header>

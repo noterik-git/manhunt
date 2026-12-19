@@ -47,8 +47,7 @@ const state = {
   positionTimer: null,
   catchPair: null,
   selfCaught: false,
-  // mission code + leaderboard panels
-  pointsOpen: false,
+  // leaderboard panel
   boardOpen: false,
   reviveCode: null,
   // server-authoritative clock + end state
@@ -328,10 +327,6 @@ function applyTemplate(id) {
   setCheck('hv-esScooter', s.movement.hunters.includes('esScooter'));
   setCheck('rv-walk', s.movement.runners.includes('walk'));
   setCheck('rv-publicTransport', s.movement.runners.includes('publicTransport'));
-  setCheck('ms-enabled', s.missions.enabled);
-  setCheck('ms-points', s.missions.pointsEnabled);
-  setCheck('ms-elimination', s.missions.eliminationEnabled);
-  setCheck('ms-return', s.missions.returnMissionEnabled);
 
   if (s.base) setBase(s.base.lat, s.base.lng, ''); else clearBase();
   refreshCreateBoundary(true);
@@ -571,13 +566,6 @@ function collectSettings() {
       warningEnabled: true,
       returnMin: Number($('returnMin').value) || 10,
     },
-    missions: {
-      enabled: checked('ms-enabled'),
-      pointsEnabled: checked('ms-points'),
-      eliminationEnabled: checked('ms-elimination'),
-      returnMissionEnabled: checked('ms-return'),
-      notes: '',
-    },
   };
 }
 
@@ -752,7 +740,6 @@ function renderSettings(container, s) {
     ['Runner movement', s.movement.runners.map((m) => MOVEMENT_LABELS[m]).join(', ') || '—'],
     ['Catch method', s.catchMethod === 'touch' ? 'Physical touch' : 'Tag'],
     ['Boundary return', s.boundary.warningEnabled ? s.boundary.returnMin + ' min warning' : 'Off'],
-    ['Missions', s.missions.enabled ? 'On' : 'Off'],
     ['Area', s.area.name || '—'],
     ['Base location', s.base ? s.base.lat.toFixed(4) + ', ' + s.base.lng.toFixed(4) : 'Not set'],
   ];
@@ -774,7 +761,6 @@ function myPlayer(party) {
 function renderGame(party) {
   const me = myPlayer(party);
   const role = me ? me.role : 'unassigned';
-  const ownPair = me && me.pair != null ? pairEntry(party, me.pair) : null;
 
   $('roleName').textContent = roleLabel(role).toUpperCase();
   let detail = '';
@@ -784,7 +770,6 @@ function renderGame(party) {
       : 'Track pairs by distance. Catch by tag.';
   } else if (role === 'runner') {
     detail = me && me.pair ? 'Runner pair ' + me.pair : 'Escape and survive.';
-    if (ownPair) detail += ' \u00b7 ' + ownPair.points + ' pt' + (ownPair.points === 1 ? '' : 's');
   } else {
     detail = 'No role assigned yet.';
   }
@@ -796,19 +781,12 @@ function renderGame(party) {
   renderChat(party);
   renderPairPanel();
   renderRevealMarkers();
-  renderPointsPanel();
   renderBoardPanel();
   syncTracking(party, me);
   renderResult(party, me);
   renderElimination(me);
   updateCatchButton();
   updateAreaWarning();
-}
-
-/** Leaderboard entry for one pair number, or null. */
-function pairEntry(party, pair) {
-  if (!party || !Array.isArray(party.leaderboard) || pair == null) return null;
-  return party.leaderboard.find((entry) => entry && entry.pair === pair) || null;
 }
 
 /**
@@ -1054,7 +1032,6 @@ function renderChatBadge() {
 
 function openChat() {
   closePairs();
-  closePoints();
   closeBoard();
   state.chatOpen = true;
   state.chatUnread = 0;
@@ -1382,11 +1359,8 @@ function renderPairPanel() {
   }
   list.innerHTML = pairs.map((p) => {
     const cls = p.canCatch ? 'pair-row pair-row--close' : 'pair-row';
-    const entry = pairEntry(state.party, p.pair);
-    const points = entry ? entry.points : 0;
     return '<li class="' + cls + '">'
       + '<span class="pair-row__name">RUNNER ' + escapeHtml(String(p.pair)) + '</span>'
-      + '<span class="pair-row__pts">' + points + ' pt' + (points === 1 ? '' : 's') + '</span>'
       + '<span class="pair-row__sep">&mdash;</span>'
       + '<span class="pair-row__dist">' + escapeHtml(formatDistance(p.distance)) + '</span></li>';
   }).join('');
@@ -1395,7 +1369,6 @@ function renderPairPanel() {
 function openPairs() {
   if (!amHunter()) return;
   closeChat();
-  closePoints();
   closeBoard();
   state.pairOpen = true;
   $('pair-panel').hidden = false;
@@ -1419,81 +1392,6 @@ function togglePairs() {
 }
 
 /* ================================================================== */
-/* Mission code (runner pairs)                                        */
-/* ================================================================== */
-
-function renderPointsPanel() {
-  const btn = $('pointsBtn');
-  const panel = $('points-panel');
-  if (!btn || !panel) return;
-
-  const party = state.party;
-  const me = party ? myPlayer(party) : null;
-  const runner = amRunner() && party && party.status === 'active' && !(me && me.caught);
-  btn.hidden = !runner;
-  if (!runner) {
-    panel.hidden = true;
-    state.pointsOpen = false;
-    btn.setAttribute('aria-expanded', 'false');
-  }
-
-  const entry = me && me.pair != null ? pairEntry(party, me.pair) : null;
-  const score = $('pairScore');
-  if (score) {
-    score.textContent = entry
-      ? 'RUNNER ' + entry.pair + ' \u2014 ' + entry.points
-        + ' point' + (entry.points === 1 ? '' : 's')
-      : 'No runner pair yet';
-  }
-}
-
-function openPoints() {
-  if (!amRunner()) return;
-  closeChat();
-  closePairs();
-  closeBoard();
-  state.pointsOpen = true;
-  $('points-panel').hidden = false;
-  $('pointsBtn').setAttribute('aria-expanded', 'true');
-  renderPointsPanel();
-  updateCatchButton();
-}
-
-function closePoints() {
-  state.pointsOpen = false;
-  const panel = $('points-panel');
-  if (panel) panel.hidden = true;
-  const btn = $('pointsBtn');
-  if (btn) btn.setAttribute('aria-expanded', 'false');
-  updateCatchButton();
-}
-
-function togglePoints() {
-  if (state.pointsOpen) closePoints();
-  else openPoints();
-}
-
-function submitMissionCode(event) {
-  if (event) event.preventDefault();
-  if (!amRunner()) return showError('pointsError', 'Only runners can claim mission points.');
-  const input = $('pointsCode');
-  const code = input.value.trim();
-  if (!/^\d{4}$/.test(code)) {
-    return showError('pointsError', 'Enter the 4-digit mission code.');
-  }
-  socket.emit('mission:claim', { code }, (res) => {
-    if (res && res.ok) {
-      input.value = '';
-      showError('pointsError', '');
-      toast('Mission complete \u2014 +1 point');
-    } else {
-      showError('pointsError', (res && res.error) || 'Could not claim the code.');
-    }
-  });
-  return null;
-}
-
-/* ================================================================== */
 /* Leaderboard (both roles)                                           */
 /* ================================================================== */
 
@@ -1507,23 +1405,19 @@ function renderBoardPanel() {
     list.innerHTML = '<li class="board-list__empty">No runner pairs yet.</li>';
     return;
   }
-  list.innerHTML = entries.map((entry, index) => {
-    const pts = entry.points + ' point' + (entry.points === 1 ? '' : 's');
-    return '<li class="board-row ' + (entry.alive ? 'board-row--alive' : 'board-row--out') + '">'
+  list.innerHTML = entries.map((entry, index) => (
+    '<li class="board-row ' + (entry.alive ? 'board-row--alive' : 'board-row--out') + '">'
       + '<span class="board-row__rank">' + (index + 1) + '.</span> '
       + '<span class="board-row__name">RUNNER ' + escapeHtml(String(entry.pair)) + '</span>'
       + '<span class="board-row__sep"> &mdash; </span>'
       + '<span class="board-row__state">' + (entry.alive ? 'Alive' : 'Eliminated') + '</span>'
-      + '<span class="board-row__sep"> &mdash; </span>'
-      + '<span class="board-row__points">' + pts + '</span>'
-      + '</li>';
-  }).join('');
+      + '</li>'
+  )).join('');
 }
 
 function openBoard() {
   closeChat();
   closePairs();
-  closePoints();
   state.boardOpen = true;
   $('board-panel').hidden = false;
   $('boardBtn').setAttribute('aria-expanded', 'true');
@@ -1585,16 +1479,13 @@ function resetHunterView() {
   state.reveal = null;
   state.catchPair = null;
   state.pairOpen = false;
-  state.pointsOpen = false;
   state.boardOpen = false;
   state.reviveCode = null;
   state.selfCaught = false;
-  ['pair-panel', 'points-panel', 'board-panel'].forEach((id) => {
+  ['pair-panel', 'board-panel'].forEach((id) => {
     const el = $(id);
     if (el) el.hidden = true;
   });
-  const pointsCode = $('pointsCode');
-  if (pointsCode) pointsCode.value = '';
   const reviveCode = $('reviveCode');
   if (reviveCode) reviveCode.value = '';
   const btn = $('catchRunnerBtn');
@@ -1618,7 +1509,7 @@ function updateCatchButton() {
     });
   }
 
-  if (best && !state.chatOpen && !state.pairOpen && !state.pointsOpen && !state.boardOpen) {
+  if (best && !state.chatOpen && !state.pairOpen && !state.boardOpen) {
     state.catchPair = best.pair;
     btn.textContent = 'Catch RUNNER ' + best.pair;
     btn.hidden = false;
@@ -1801,7 +1692,7 @@ function wire() {
   $('joinCode').addEventListener('input', (e) => {
     e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 4);
   });
-  ['pointsCode', 'reviveCode'].forEach((id) => {
+  ['reviveCode'].forEach((id) => {
     const el = $(id);
     if (el) {
       el.addEventListener('input', (e) => {
@@ -1838,9 +1729,6 @@ function wire() {
   $('chat-form').addEventListener('submit', sendChat);
   $('pairBtn').addEventListener('click', togglePairs);
   $('pairClose').addEventListener('click', closePairs);
-  $('pointsBtn').addEventListener('click', togglePoints);
-  $('pointsClose').addEventListener('click', closePoints);
-  $('points-form').addEventListener('submit', submitMissionCode);
   $('boardBtn').addEventListener('click', toggleBoard);
   $('boardClose').addEventListener('click', closeBoard);
   $('locateMeBtn').addEventListener('click', locateMe);
