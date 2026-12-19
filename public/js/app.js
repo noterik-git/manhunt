@@ -345,6 +345,47 @@ function useCustomArea() {
   closeTemplateModal();
 }
 
+/** Saves the current create-form settings as a reusable template on the server. */
+async function saveCurrentTemplate() {
+  showError('templateError', '');
+  const name = $('gameName').value.trim();
+  if (!name) {
+    return showError('templateError', 'Enter a game name to use as the template name.');
+  }
+  const settings = collectSettings();
+  if (!settings.base && !(settings.area && settings.area.boundary)) {
+    return showError('templateError', 'Tap the map to set the circle center before saving.');
+  }
+
+  const btn = $('saveTemplateBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/templates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, settings }),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok || !data.ok || !data.template) {
+      showError('templateError', data.error || 'Could not save the template.');
+      return null;
+    }
+    state.templates = Array.isArray(data.templates)
+      ? data.templates
+      : state.templates.concat([data.template]);
+    state.templateId = data.template.id;
+    $('templateChosen').textContent = data.template.name;
+    renderTemplates();
+    toast('Template saved');
+  } catch (_) {
+    showError('templateError', 'Could not save the template.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+  return null;
+}
+
 /* ================================================================== */
 /* Map helpers                                                        */
 /* ================================================================== */
@@ -1752,6 +1793,7 @@ function wire() {
   });
 
   $('chooseTemplate').addEventListener('click', openTemplateModal);
+  $('saveTemplateBtn').addEventListener('click', saveCurrentTemplate);
   $('rulesBtn').addEventListener('click', openRules);
   $('create-form').addEventListener('submit', submitCreate);
   $('join-form').addEventListener('submit', submitJoin);

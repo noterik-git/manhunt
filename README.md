@@ -21,6 +21,10 @@ and are lost when the server restarts (acceptable for this first version).
 - Dashboard with **Create Game** / **Join Game**
 - Create flow with host name, game name, and a **Choose Template** button
   (templates are picked here, including **Ádi Manhunt**)
+- **Save as Template**: the current form — game name, exact circle center,
+  radius, duration, hunters, escape time, movement, catch method, boundary and
+  mission settings — can be saved from the create screen as a reusable JSON
+  template and picked from **Choose Template** on later visits
 - Two auto-generated 4-digit codes per lobby: big players code (runner) and
   small seekers code (hunter)
 - Configurable game creation: duration, hunters, escape time, play area & base,
@@ -85,7 +89,8 @@ environment variable.
 
 1. The host taps **Create Game**, enters their own name, and optionally taps
    **Choose Template** to start from **Ádi Manhunt**, then **Create Lobby**. The
-   host joins as a seeker (hunter).
+   host joins as a seeker (hunter). After adjusting the map, radius or other
+   settings, **Save as Template** stores them for the next game.
 2. The lobby shows two codes: the big **players** code (join as a runner) and the
    smaller **seekers** code (join as a hunter). Each has a copy button.
 3. Everyone else taps **Join Game**, enters one of the codes and a name. The code
@@ -131,6 +136,13 @@ Manhunt/
   **Dráva utca** (north) and the **Duna rakpart** (west); the area north of
   Dráva utca (towards Árpád híd) and the Buda side are excluded. Barrier streets
   are labelled. Kept in `data/templates.json` so it can be refined.
+- **Custom templates.** The create screen's **Save as Template** button stores
+  the current form in `data/custom-templates.json` on the server (override the
+  path with the optional `MANHUNT_TEMPLATES_FILE` environment variable). Each
+  saved template records the game name, exact circle center/base coordinates,
+  radius, duration, hunters, escape time, movement rules, catch method, boundary
+  return period and mission toggles, and appears in **Choose Template** on later
+  visits.
 - **Mission codes and points are server-side.** The mission code is never sent
   to clients. The server checks the role, that the game is running, that the code
   is correct, and that the pair has not already claimed it before awarding a

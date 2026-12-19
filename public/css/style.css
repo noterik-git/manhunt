@@ -356,6 +356,8 @@ body {
   white-space: nowrap;
 }
 .template-card__arrow { color: var(--muted-2); font-size: 17px; }
+.template-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.template-actions .btn { flex: 1 1 150px; }
 
 /* ----------------------------- Forms ------------------------------- */
 .form { display: flex; flex-direction: column; gap: 20px; }

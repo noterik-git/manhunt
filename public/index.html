@@ -72,7 +72,12 @@
               <span class="field-label">Template</span>
               <span id="templateChosen" class="field-hint">Custom</span>
             </div>
-            <button type="button" id="chooseTemplate" class="btn btn--ghost">Choose Template</button>
+            <div class="template-actions">
+              <button type="button" id="chooseTemplate" class="btn btn--ghost">Choose Template</button>
+              <button type="button" id="saveTemplateBtn" class="btn btn--ghost">Save as Template</button>
+            </div>
+            <p class="field-hint">Saves the current settings, circle center, radius and timing as a reusable template.</p>
+            <p id="templateError" class="error" hidden></p>
           </div>
 
           <div class="grid-3">

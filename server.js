@@ -2,11 +2,14 @@
 
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 
-const templates = require('./data/templates.json');
+const BUILTIN_TEMPLATES = require('./data/templates.json');
+const CUSTOM_TEMPLATES_FILE = process.env.MANHUNT_TEMPLATES_FILE
+  || path.join(__dirname, 'data', 'custom-templates.json');
 
 const app = express();
 const server = http.createServer(app);
@@ -24,7 +27,121 @@ app.use(express.static(path.join(__dirname, 'public')));
  */
 const parties = new Map();
 
-app.get('/api/templates', (_req, res) => res.json(templates));
+/* ------------------------------------------------------------------ */
+/* Templates                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Saved templates are kept in a separate JSON file so built-ins stay intact. */
+function loadCustomTemplates() {
+  try {
+    const raw = fs.readFileSync(CUSTOM_TEMPLATES_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((t) => t && typeof t === 'object' && t.id && t.settings)
+      : [];
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      console.warn('Could not read custom templates: ' + err.message);
+    }
+    return [];
+  }
+}
+
+let customTemplates = loadCustomTemplates();
+
+function writeCustomTemplates() {
+  fs.mkdirSync(path.dirname(CUSTOM_TEMPLATES_FILE), { recursive: true });
+  fs.writeFileSync(CUSTOM_TEMPLATES_FILE, JSON.stringify(customTemplates, null, 2) + '\n');
+}
+
+function allTemplates() {
+  return [...BUILTIN_TEMPLATES, ...customTemplates];
+}
+
+function findTemplate(id) {
+  return allTemplates().find((t) => t.id === id) || null;
+}
+
+function slugifyTemplateName(name) {
+  return String(name || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'template';
+}
+
+function makeTemplateId(name) {
+  const base = 'custom-' + slugifyTemplateName(name);
+  let id = base;
+  let n = 2;
+  while (allTemplates().some((t) => t.id === id)) {
+    id = base + '-' + n;
+    n += 1;
+  }
+  return id;
+}
+
+function templateSummary(settings) {
+  const parts = [];
+  if (settings.base) {
+    parts.push('Center ' + settings.base.lat.toFixed(5) + ', ' + settings.base.lng.toFixed(5));
+  }
+  if (settings.area && settings.area.boundary) {
+    parts.push('Boundary area');
+  } else if (settings.area) {
+    parts.push(settings.area.radiusM + ' m radius');
+  }
+  parts.push(settings.durationMin + ' min');
+  parts.push(settings.hunterCount + ' hunter' + (settings.hunterCount === 1 ? '' : 's'));
+  parts.push(settings.escapeMin + ' min escape');
+  return parts.join(' \u00b7 ');
+}
+
+app.get('/api/templates', (_req, res) => res.json(allTemplates()));
+
+app.post('/api/templates', (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const name = cleanGameName(body.name);
+  const hasName = String(body.name || '').trim().length > 0;
+  if (!hasName) {
+    return res.status(400).json({ ok: false, error: 'Enter a game name to use as the template name.' });
+  }
+  if (!body.settings || typeof body.settings !== 'object') {
+    return res.status(400).json({ ok: false, error: 'Missing template settings.' });
+  }
+
+  const settings = normalizeSettings(body.settings);
+  // Keep the circle center and base in sync so templates with exact circle
+  // coordinates load correctly no matter which field was supplied.
+  if (!settings.base && settings.area.center) settings.base = settings.area.center;
+  if (!settings.area.center && settings.base) settings.area.center = settings.base;
+  if (!settings.base && !settings.area.boundary) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Set a base point on the map to save the circle center.',
+    });
+  }
+
+  const template = {
+    id: makeTemplateId(name),
+    name,
+    tagline: 'Saved template',
+    description: templateSummary(settings),
+    settings,
+  };
+  customTemplates.push(template);
+  try {
+    writeCustomTemplates();
+  } catch (err) {
+    customTemplates.pop();
+    console.error('Could not save custom templates: ' + err.message);
+    return res.status(500).json({ ok: false, error: 'Could not save the template file.' });
+  }
+  res.status(201).json({ ok: true, template, templates: allTemplates() });
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true, parties: parties.size }));
 
 /* ------------------------------------------------------------------ */
@@ -582,7 +699,7 @@ io.on('connection', (socket) => {
     // did not provide one of their own.
     const settingsInput = JSON.parse(JSON.stringify(payload.settings || {}));
     if (payload.templateId) {
-      const tpl = templates.find((t) => t.id === payload.templateId);
+      const tpl = findTemplate(payload.templateId);
       const tplArea = tpl && tpl.settings && tpl.settings.area;
       if (tplArea) {
         settingsInput.area = settingsInput.area || {};
