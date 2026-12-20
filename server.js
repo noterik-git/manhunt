@@ -382,11 +382,12 @@ function leaderboard(party) {
   });
 }
 
-/** Whether a caught pair currently has a usable revival code. */
+/** Whether the host can currently revive a caught pair. */
 function pairReviveAvailable(party, pair) {
   if (!party || party.status !== 'active' || !pair) return false;
+  const members = pairMembers(party, pair);
+  if (!members.length || !members.some((m) => m.caught)) return false;
   if (party.reviveUsed && party.reviveUsed[pair]) return false;
-  if (!party.reviveCodes || !party.reviveCodes[pair]) return false;
   return activePairs(party).size > 0;
 }
 
@@ -655,7 +656,6 @@ function endGame(party, winner) {
   party.winner = winner;
   party.endedAt = Date.now();
   clearPartyTimers(party);
-  party.reviveCodes = {};
   sendOutOfArea(party);
   io.to(party.id).emit('party:ended', { winner, at: party.endedAt });
   broadcast(party);
@@ -677,7 +677,6 @@ function beginGame(party) {
   party.nextRevealAt = party.huntStartsAt + REVEAL_INTERVAL_MS;
   // Per-game, per-pair revival state.
   party.reviveUsed = {};
-  party.reviveCodes = {};
   for (const p of party.players.values()) {
     p.caught = false;
     p.caughtBy = null;
@@ -698,36 +697,6 @@ function eliminatePair(members, hunterName) {
     m.outOfArea = false;
     m.pos = null;
   }
-}
-
-/** Sends a pair's private revival code to its connected members only. */
-function sendReviveCode(party, pair, socket) {
-  const entry = party.reviveCodes && party.reviveCodes[pair];
-  if (!entry) return;
-  const payload = { pair, code: entry.code, at: entry.at };
-  if (socket) {
-    io.to(socket.id).emit('pair:revive-code', payload);
-    return;
-  }
-  for (const m of pairMembers(party, pair)) {
-    if (m.connected && m.socketId) io.to(m.socketId).emit('pair:revive-code', payload);
-  }
-}
-
-/**
- * Offers a one-time revival to a freshly caught pair. There is no revival
- * when every pair is caught, and a pair that already revived cannot do it
- * again.
- */
-function offerRevive(party, pair) {
-  if (!party || party.status !== 'active' || !pair) return;
-  if (party.reviveUsed && party.reviveUsed[pair]) return;
-  if (activePairs(party).size < 1) return;
-  party.reviveCodes[pair] = {
-    code: String(crypto.randomInt(1000, 10000)),
-    at: Date.now(),
-  };
-  sendReviveCode(party, pair);
 }
 
 function getPartyForSocket(socket) {
@@ -797,7 +766,6 @@ io.on('connection', (socket) => {
       endTimer: null,
       chat: [],
       reviveUsed: {},
-      reviveCodes: {},
       players: new Map(),
     };
     party.players.set(playerId, {
@@ -887,10 +855,6 @@ io.on('connection', (socket) => {
     if (player.role === 'hunter') {
       sendReveal(party, socket);
       sendOutOfArea(party, socket);
-    }
-    if (player.role === 'runner' && player.caught
-      && pairReviveAvailable(party, player.pair)) {
-      sendReviveCode(party, player.pair, socket);
     }
   });
 
@@ -1057,49 +1021,43 @@ io.on('connection', (socket) => {
       // All pairs are caught: no revival is possible.
       endGame(party, 'hunters');
     } else {
-      // Another pair is still running, so this pair may enter its private
-      // revival code once during this game. The code is created before the
-      // broadcast so the caught pair's state already says revival is available.
-      offerRevive(party, pair);
+      // Another pair is still running, so the host has the option to revive
+      // this pair once during this game.
       broadcast(party);
       sendPairDistances(party);
     }
     cb({ ok: true });
   });
 
-  // A caught pair can use its one-time revival code while at least one other
-  // pair is still active. A pair that already revived stays out for good if
-  // it is caught again.
+  // Only the host can revive a caught pair. Each pair may be revived once per
+  // game while at least one other pair is still active. A pair caught again
+  // after reviving stays out permanently.
   socket.on('player:revive', (payload = {}, done) => {
     const cb = ack(done);
     const party = getPartyForSocket(socket);
     if (!party) return cb({ ok: false, error: 'Not in a party.' });
+    if (!isHost(party, socket)) {
+      return cb({ ok: false, error: 'Only the host can revive runners.' });
+    }
     if (party.status !== 'active') return cb({ ok: false, error: 'The game is not running.' });
 
-    const player = party.players.get(socket.data.playerId);
-    if (!player || player.role !== 'runner') {
-      return cb({ ok: false, error: 'Only runners can revive.' });
+    const pair = Number(payload.pair);
+    if (!pair) return cb({ ok: false, error: 'Choose a runner pair to revive.' });
+    const members = pairMembers(party, pair);
+    if (!members.length) return cb({ ok: false, error: 'Runner pair not found.' });
+    if (!members.some((m) => m.caught)) {
+      return cb({ ok: false, error: 'That pair is still in the hunt.' });
     }
-    if (!player.caught) return cb({ ok: false, error: 'Your pair is still in the hunt.' });
-
-    const pair = Number(player.pair);
-    if (!pair) return cb({ ok: false, error: 'Join a runner pair first.' });
     if (party.reviveUsed && party.reviveUsed[pair]) {
       return cb({ ok: false, error: 'This pair has already used its revival.' });
     }
     if (!activePairs(party).size) {
       return cb({ ok: false, error: 'No other runner pairs are left to revive against.' });
     }
-    const entry = party.reviveCodes && party.reviveCodes[pair];
-    if (!entry) return cb({ ok: false, error: 'No revival code is available.' });
 
-    const code = String(payload.code || '').trim();
-    if (!/^\d{4}$/.test(code)) return cb({ ok: false, error: 'Enter the 4-digit revival code.' });
-    if (code !== entry.code) return cb({ ok: false, error: 'Incorrect revival code.' });
-
+    const host = party.players.get(socket.data.playerId);
     party.reviveUsed[pair] = true;
-    delete party.reviveCodes[pair];
-    for (const member of pairMembers(party, pair)) {
+    for (const member of members) {
       member.caught = false;
       member.caughtBy = null;
       member.caughtAt = null;
@@ -1110,10 +1068,10 @@ io.on('connection', (socket) => {
     const message = pushChat(party, {
       id: crypto.randomUUID(),
       kind: 'log',
-      fromId: player.id,
-      from: player.name,
-      role: 'runner',
-      text: `RUNNER ${pair} revived and is back in the hunt`,
+      fromId: host.id,
+      from: host.name,
+      role: host.role,
+      text: `HOST ${host.name} revived RUNNER ${pair}`,
       at: Date.now(),
     });
     io.to(party.id).emit('chat:message', message);
@@ -1228,8 +1186,6 @@ module.exports = {
   outOfAreaPins,
   sendOutOfArea,
   pairReviveAvailable,
-  offerRevive,
-  sendReviveCode,
   eliminatePair,
   beginGame,
   revealPositions,

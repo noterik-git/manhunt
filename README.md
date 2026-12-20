@@ -58,10 +58,11 @@ and are lost when the server restarts (acceptable for this first version).
 - Proximity catch: a hunter within reach gets a **Catch** button; catching a pair
   eliminates both of its runners, stops their tracking and shows them
   **RETURN TO BASE**
-- **Pair revival**: a caught pair may rejoin **once per game** if at least one
-  other pair is still running. Its members receive a private 4-digit revival code
-  and enter it on the eliminated screen. A pair caught again after reviving is
-  out permanently, and no revival is offered once every pair is caught.
+- **Host revival**: only the main host sees a **Revive** button on the game
+  screen. It opens a panel listing caught runner pairs, and the host can bring
+  a pair back **once per game** while at least one other pair is still running.
+  A pair caught again after reviving is out permanently, and no revival is
+  offered once every pair is caught.
 - **Head start and game timers**: a `HEAD START — 15:00` countdown, then the main
   `TIME LEFT — 02:00:00` hunt timer. Both run on server-authoritative time.
 - **Win / lose panels**: a green **RUNNERS WIN** panel if any pair survives to
@@ -102,9 +103,9 @@ environment variable.
 5. The host taps **Start Game**. The state syncs to every phone and the
    full-screen map takes over.
 6. Everyone can tap **Ranks** to see the anonymous pair leaderboard.
-7. If a pair is caught while another pair is still running, its members can use
-   their private revival code on the eliminated screen. A pair gets one revival
-   per game.
+7. If a pair is caught while another pair is still running, the host can open
+   the **Revive** panel and bring that pair back. A pair gets one revival per
+   game, and only the host can do it.
 
 ## Project structure
 
@@ -151,8 +152,9 @@ Manhunt/
   a heading cone. Hunter chat is posted by
   hunters and read by everyone. When a hunter within reach presses **Catch**, the
   target pair is eliminated (both runners stop being tracked) and the catch is
-  logged to the chat. A caught pair with another pair still active is sent a
-  private revival code; the server enforces the once-per-pair limit.
+  logged to the chat. When another pair is still active, the host can revive
+  the caught pair from the host-only **Revive** panel; the server enforces the
+  host-only permission and the once-per-pair limit.
 - **Leaderboard ordering is server-side.** Pairs that are currently alive rank
   first, followed by eliminated pairs, then by pair number. Pair numbers stay
   anonymous (`RUNNER 1`, `RUNNER 2`, …).

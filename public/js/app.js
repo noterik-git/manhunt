@@ -49,9 +49,9 @@ const state = {
   positionTimer: null,
   catchPair: null,
   selfCaught: false,
-  // leaderboard panel
+  // leaderboard + host revive panels
   boardOpen: false,
-  reviveCode: null,
+  reviveOpen: false,
   // server-authoritative clock + end state
   clockOffset: 0,
   gameEnded: false,
@@ -212,17 +212,6 @@ socket.on('party:reveal', (payload) => {
 socket.on('runner:out-of-area', (payload) => {
   state.outOfArea = payload && Array.isArray(payload.pins) ? payload : { pins: [] };
   renderOutOfAreaMarkers();
-});
-
-// The revival code is private: the server sends it only to the caught pair.
-socket.on('pair:revive-code', (payload) => {
-  if (!payload || payload.pair == null) return;
-  const me = myPlayer(state.party);
-  if (!me || me.role !== 'runner' || me.pair !== payload.pair) return;
-  state.reviveCode = String(payload.code || '');
-  // The party update that marks the pair caught can arrive just after this
-  // event; only redraw when the elimination is already known.
-  if (me.caught) renderElimination(me);
 });
 
 socket.on('party:ended', (payload) => {
@@ -768,6 +757,7 @@ function renderGame(party) {
   syncTracking(party, me);
   renderResult(party, me);
   renderElimination(me);
+  renderRevivePanel();
   updateCatchButton();
   updateAreaWarning();
 }
@@ -1016,6 +1006,7 @@ function renderChatBadge() {
 function openChat() {
   closePairs();
   closeBoard();
+  closeRevive();
   state.chatOpen = true;
   state.chatUnread = 0;
   $('chat-panel').hidden = false;
@@ -1352,6 +1343,7 @@ function openPairs() {
   if (!amHunter()) return;
   closeChat();
   closeBoard();
+  closeRevive();
   state.pairOpen = true;
   $('pair-panel').hidden = false;
   $('pairBtn').setAttribute('aria-expanded', 'true');
@@ -1371,6 +1363,110 @@ function closePairs() {
 function togglePairs() {
   if (state.pairOpen) closePairs();
   else openPairs();
+}
+
+/* ================================================================== */
+/* Host revival panel (host only)                                     */
+/* ================================================================== */
+
+/** Caught runner pairs with whether the host may still revive each one. */
+function caughtRunnerPairs() {
+  const party = state.party;
+  if (!party) return [];
+  const entries = Array.isArray(party.leaderboard) ? party.leaderboard : [];
+  const players = Array.isArray(party.players) ? party.players : [];
+  return entries
+    .filter((entry) => entry && !entry.alive)
+    .map((entry) => {
+      const members = players.filter(
+        (p) => p && p.role === 'runner' && p.pair === entry.pair
+      );
+      return {
+        pair: entry.pair,
+        revived: !!entry.revived,
+        canRevive: members.some((p) => p.reviveAvailable),
+      };
+    })
+    .sort((a, b) => a.pair - b.pair);
+}
+
+function renderRevivePanel() {
+  const btn = $('hostReviveBtn');
+  const badge = $('reviveBadge');
+  const panel = $('revive-panel');
+  const list = $('revive-list');
+  if (!btn || !panel || !list) return;
+
+  const host = isHost() && state.party && state.party.status === 'active' && !state.gameEnded;
+  btn.hidden = !host;
+  if (!host) {
+    panel.hidden = true;
+    state.reviveOpen = false;
+    if (badge) badge.hidden = true;
+    return;
+  }
+
+  const caught = caughtRunnerPairs();
+  const revivable = caught.filter((entry) => entry.canRevive).length;
+  if (badge) {
+    badge.hidden = revivable === 0;
+    badge.textContent = String(revivable);
+  }
+
+  if (!caught.length) {
+    list.innerHTML = '<li class="revive-list__empty">No caught runners to revive.</li>';
+    return;
+  }
+  list.innerHTML = caught.map((entry) => {
+    const action = entry.canRevive
+      ? '<button class="revive-row__btn" type="button" data-revive-pair="'
+        + escapeHtml(String(entry.pair)) + '">Revive</button>'
+      : '<span class="revive-row__state">'
+        + (entry.revived ? 'Already revived' : 'Unavailable') + '</span>';
+    return '<li class="revive-row' + (entry.canRevive ? '' : ' revive-row--done') + '">'
+      + '<span class="revive-row__name">RUNNER ' + escapeHtml(String(entry.pair)) + '</span>'
+      + action + '</li>';
+  }).join('');
+}
+
+function openRevive() {
+  if (!isHost()) return;
+  closeChat();
+  closePairs();
+  closeBoard();
+  state.reviveOpen = true;
+  $('revive-panel').hidden = false;
+  $('hostReviveBtn').setAttribute('aria-expanded', 'true');
+  renderRevivePanel();
+  updateCatchButton();
+}
+
+function closeRevive() {
+  state.reviveOpen = false;
+  const panel = $('revive-panel');
+  if (panel) panel.hidden = true;
+  const btn = $('hostReviveBtn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  updateCatchButton();
+}
+
+function toggleRevive() {
+  if (state.reviveOpen) closeRevive();
+  else openRevive();
+}
+
+function requestRevive(pair, btn) {
+  if (!isHost()) return;
+  if (btn) btn.disabled = true;
+  socket.emit('player:revive', { pair }, (res) => {
+    if (res && res.ok) {
+      toast('RUNNER ' + pair + ' is back in the hunt');
+    } else {
+      if (btn) btn.disabled = false;
+      toast((res && res.error) || 'Could not revive runner.');
+    }
+    renderRevivePanel();
+  });
 }
 
 /* ================================================================== */
@@ -1400,6 +1496,7 @@ function renderBoardPanel() {
 function openBoard() {
   closeChat();
   closePairs();
+  closeRevive();
   state.boardOpen = true;
   $('board-panel').hidden = false;
   $('boardBtn').setAttribute('aria-expanded', 'true');
@@ -1497,14 +1594,14 @@ function resetHunterView() {
   state.catchPair = null;
   state.pairOpen = false;
   state.boardOpen = false;
-  state.reviveCode = null;
+  state.reviveOpen = false;
   state.selfCaught = false;
-  ['pair-panel', 'board-panel'].forEach((id) => {
+  ['pair-panel', 'board-panel', 'revive-panel'].forEach((id) => {
     const el = $(id);
     if (el) el.hidden = true;
   });
-  const reviveCode = $('reviveCode');
-  if (reviveCode) reviveCode.value = '';
+  const hostReviveBtn = $('hostReviveBtn');
+  if (hostReviveBtn) hostReviveBtn.hidden = true;
   const btn = $('catchRunnerBtn');
   if (btn) btn.hidden = true;
 }
@@ -1526,7 +1623,7 @@ function updateCatchButton() {
     });
   }
 
-  if (best && !state.chatOpen && !state.pairOpen && !state.boardOpen) {
+  if (best && !state.chatOpen && !state.pairOpen && !state.boardOpen && !state.reviveOpen) {
     state.catchPair = best.pair;
     btn.textContent = 'Catch RUNNER ' + best.pair;
     btn.hidden = false;
@@ -1548,13 +1645,11 @@ function renderElimination(me) {
 
   const canRevive = Boolean(caught && me.reviveAvailable && !state.gameEnded);
   banner.hidden = !caught || state.gameEnded;
-  banner.classList.toggle('elim-banner--revive', canRevive);
-  banner.textContent = canRevive ? 'RETURN TO BASE \u00b7 TAP TO REVIVE' : 'RETURN TO BASE';
+  banner.textContent = 'RETURN TO BASE';
 
   if (!caught) {
     overlay.hidden = true;
     state.selfCaught = false;
-    state.reviveCode = null;
     return;
   }
 
@@ -1573,49 +1668,23 @@ function renderElimination(me) {
   updateCatchButton();
 }
 
-/** Shows the one-time revival form only while the pair may still revive. */
+/** Explains that only the host can bring a caught pair back. */
 function renderReviveSection(me, canRevive) {
   const block = $('reviveBlock');
+  const hint = $('reviveHint');
   const note = $('eliminatedNote');
   const permanent = $('revivePermanent');
-  if (!block) return;
 
-  block.hidden = !canRevive;
+  if (block) block.hidden = !canRevive;
   if (note) {
     note.textContent = canRevive
       ? 'Your pair can still get back into the hunt.'
       : 'Your pair is out. Head back to the base and sit tight.';
   }
   if (permanent) permanent.hidden = !(me && me.revived && !canRevive);
-
-  if (canRevive) {
-    const hint = $('reviveCodeHint');
-    if (hint) {
-      hint.textContent = state.reviveCode
-        ? 'Your pair\u2019s revival code is ' + state.reviveCode + '. Enter it to rejoin.'
-        : 'Enter the revival code sent to your pair.';
-    }
+  if (hint && canRevive) {
+    hint.textContent = 'The host can revive your pair once. Sit tight until the host brings you back.';
   }
-}
-
-function submitRevive(event) {
-  if (event) event.preventDefault();
-  const input = $('reviveCode');
-  const code = input.value.trim();
-  if (!/^\d{4}$/.test(code)) {
-    return showError('reviveError', 'Enter the 4-digit revival code.');
-  }
-  socket.emit('player:revive', { code }, (res) => {
-    if (res && res.ok) {
-      input.value = '';
-      showError('reviveError', '');
-      state.reviveCode = null;
-      toast('Your pair is back in the hunt');
-    } else {
-      showError('reviveError', (res && res.error) || 'Could not revive.');
-    }
-  });
-  return null;
 }
 
 function reopenEliminated() {
@@ -1709,15 +1778,6 @@ function wire() {
   $('joinCode').addEventListener('input', (e) => {
     e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 4);
   });
-  ['reviveCode'].forEach((id) => {
-    const el = $(id);
-    if (el) {
-      el.addEventListener('input', (e) => {
-        e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 4);
-      });
-    }
-  });
-
   $('areaRadius').addEventListener('input', (e) => {
     $('radiusOut').textContent = e.target.value;
     updateRadiusCircle();
@@ -1746,12 +1806,18 @@ function wire() {
   $('chat-form').addEventListener('submit', sendChat);
   $('pairBtn').addEventListener('click', togglePairs);
   $('pairClose').addEventListener('click', closePairs);
+  $('hostReviveBtn').addEventListener('click', toggleRevive);
+  $('reviveClose').addEventListener('click', closeRevive);
+  $('revive-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-revive-pair]');
+    if (!btn) return;
+    requestRevive(Number(btn.dataset.revivePair), btn);
+  });
   $('boardBtn').addEventListener('click', toggleBoard);
   $('boardClose').addEventListener('click', closeBoard);
   $('locateMeBtn').addEventListener('click', locateMe);
   $('catchRunnerBtn').addEventListener('click', doCatch);
   $('elimBanner').addEventListener('click', reopenEliminated);
-  $('revive-form').addEventListener('submit', submitRevive);
   $('eliminatedClose').addEventListener('click', dismissEliminated);
   $('resultClose').addEventListener('click', dismissResult);
 }

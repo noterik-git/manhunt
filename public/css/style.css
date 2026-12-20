@@ -777,6 +777,7 @@ select.input {
 }
 .hud-btn:active { transform: scale(0.96); }
 .hud-btn--danger { color: var(--red-bright); border-color: rgba(229, 72, 77, 0.45); }
+.hud-btn--host { color: var(--green); border-color: rgba(52, 211, 153, 0.45); }
 
 /* Map labels for boundary streets and routes */
 .leaflet-tooltip.map-label {
@@ -1025,6 +1026,48 @@ select.input {
   color: var(--text);
 }
 
+/* ========================== HOST REVIVE =========================== */
+.revive-list {
+  margin: 0;
+  padding: 8px 10px 12px;
+  list-style: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.revive-list__empty { color: var(--muted-2); font-size: 12px; text-align: center; padding: 12px 0; }
+.revive-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13.5px;
+}
+.revive-row__name { font-weight: 700; letter-spacing: 0.02em; }
+.revive-row__state { margin-left: auto; color: var(--muted); font-size: 12px; }
+.revive-row--done { opacity: 0.75; }
+.revive-row__btn {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green);
+  color: #06210f;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.revive-row__btn:active { transform: scale(0.96); }
+.revive-row__btn:disabled { opacity: 0.55; cursor: default; }
+
 /* ========================== LEADERBOARD =========================== */
 .board-list {
   margin: 0;
@@ -1215,24 +1258,6 @@ select.input {
 }
 .revive[hidden] { display: none; }
 .revive__hint { margin: 0; font-size: 12.5px; color: var(--text); line-height: 1.5; }
-.revive__form { display: flex; gap: 8px; }
-.revive__input { flex: 1; min-width: 0; }
-.revive__btn {
-  flex: none;
-  min-height: 52px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--green);
-  color: #06210f;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.revive__btn:active { transform: scale(0.97); }
-.elim-banner--revive { cursor: pointer; }
 
 /* ========================= FINAL RESULT =========================== */
 .result {
