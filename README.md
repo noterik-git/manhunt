@@ -47,6 +47,10 @@ and are lost when the server restarts (acceptable for this first version).
 - **Periodic reveals**: every 10 minutes the server hands hunters the exact
   location of each active runner pair as a red pin. The pins are replaced at the
   next reveal.
+- **Out-of-area exposure**: every player sees a red **out of area — return
+  immediately** warning when they leave the play area. While a runner is outside,
+  hunters see that runner's exact position as an orange pin, refreshed every
+  30 seconds and removed as soon as the runner returns.
 - Hunter chat and game log (hunters post, everyone reads)
 - **Leaderboard**: a **Ranks** button opens an anonymous leaderboard for both
   roles. Surviving pairs rank above eliminated pairs, then by pair number
@@ -64,7 +68,7 @@ and are lost when the server restarts (acceptable for this first version).
   full time, or **HUNTERS WIN** if every pair is caught first. Timers and
   location updates stop when the game ends.
 - Big red **out-of-area** banner (caps) whenever your live location leaves the
-  play area
+  play area, for hunters and runners alike
 - Templates can define the play area as a street/river boundary (polygon) instead
   of a simple radius circle
 
@@ -125,6 +129,8 @@ Manhunt/
   map (as a preview) and the full-screen in-game map. When a player's live
   position falls outside the playable area, a red **"out of area — return
   immediately"** banner appears at the top of their screen until they return.
+  Runners who stay outside are exposed to hunters with their exact position
+  until they return; the exposure pin refreshes every 30 seconds.
 - **Ádi Manhunt area.** The template highlights a hard closed loop: the whole of
   **Margitsziget** (island outline from OpenStreetMap) plus **Újlipótváros**,
   plus **Margit híd** up to the island entrance. The loop is bounded by
@@ -141,7 +147,8 @@ Manhunt/
 - **Live GPS tracking.** Each player broadcasts their position every few seconds.
   A hunter's client receives **distances only** (the runner panel), never live
   coordinates — exact runner locations reach hunters only through the scheduled
-  reveal. Your own dot is drawn with a heading cone. Hunter chat is posted by
+  reveal, or while a runner is outside the play area. Your own dot is drawn with
+  a heading cone. Hunter chat is posted by
   hunters and read by everyone. When a hunter within reach presses **Catch**, the
   target pair is eliminated (both runners stop being tracked) and the catch is
   logged to the chat. A caught pair with another pair still active is sent a

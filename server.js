@@ -283,6 +283,42 @@ function normalizeSettings(input = {}) {
   };
 }
 
+/** Ray-casting point-in-polygon test for one boundary ring of [lat, lng] points. */
+function pointInRing(lat, lng, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const yi = ring[i][0];
+    const xi = ring[i][1];
+    const yj = ring[j][0];
+    const xj = ring[j][1];
+    if (((yi > lat) !== (yj > lat)) && (lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** True when a point is inside the party's play area, matching the client. */
+function isPlayablePoint(settings, point) {
+  if (!point) return true;
+  const area = settings && settings.area;
+  const boundary = area && area.boundary;
+  if (boundary) {
+    if (!Array.isArray(boundary.areas) || !boundary.areas.length) return true;
+    return boundary.areas.some((a) => {
+      const ring = (a && Array.isArray(a.vertices)) ? a.vertices : [];
+      return ring.length >= 3 && pointInRing(point.lat, point.lng, ring);
+    });
+  }
+  const base = settings && settings.base;
+  const radius = area && area.radiusM;
+  if (base && radius) {
+    const d = geoDistance(point, base);
+    return d != null && d <= radius;
+  }
+  return true;
+}
+
 /** Recompute anonymous numbered runner pairs from join order. */
 function recomputePairs(party) {
   let pair = 0;
@@ -388,6 +424,7 @@ function sanitize(party) {
         ? pairReviveAvailable(party, p.pair)
         : false,
       revived: !!(p.pair && party.reviveUsed && party.reviveUsed[p.pair]),
+      outOfArea: !!p.outOfArea,
     })),
   };
 }
@@ -409,6 +446,14 @@ function pushChat(party, message) {
 // only refreshed every few seconds.
 const CATCH_RADIUS_M = 15;
 const CATCH_TOLERANCE_M = 10;
+
+// While a runner is outside the play area, hunters receive that runner's exact
+// position. The position is refreshed on this interval until the runner
+// returns; entering and leaving the area is sent immediately.
+const OUT_OF_AREA_INTERVAL_MS = Math.max(
+  200,
+  Number(process.env.MANHUNT_OUT_OF_AREA_MS) || 30 * 1000,
+);
 
 /** Great-circle distance in metres between two {lat,lng} points, or null. */
 function geoDistance(a, b) {
@@ -460,6 +505,36 @@ function pairDistance(members, from) {
     if (d != null && (best == null || d < best)) best = d;
   }
   return best;
+}
+
+/** Exact positions of active runners who are currently outside the area. */
+function outOfAreaPins(party) {
+  const pins = [];
+  if (!party || party.status !== 'active') return pins;
+  for (const p of party.players.values()) {
+    if (p.role !== 'runner' || p.caught || !p.outOfArea || !p.pos) continue;
+    pins.push({ pair: p.pair, lat: p.pos.lat, lng: p.pos.lng });
+  }
+  return pins;
+}
+
+/** Sends out-of-area runner positions to hunters, or to one reconnecting hunter. */
+function sendOutOfArea(party, socket) {
+  if (!party) return;
+  const payload = {
+    at: Date.now(),
+    refreshMs: OUT_OF_AREA_INTERVAL_MS,
+    pins: outOfAreaPins(party),
+  };
+  if (socket) {
+    io.to(socket.id).emit('runner:out-of-area', payload);
+    return;
+  }
+  for (const p of party.players.values()) {
+    if (p.role === 'hunter' && p.connected && p.socketId) {
+      io.to(p.socketId).emit('runner:out-of-area', payload);
+    }
+  }
 }
 
 /**
@@ -529,9 +604,11 @@ function clearPartyTimers(party) {
   if (!party) return;
   if (party.revealKick) clearTimeout(party.revealKick);
   if (party.revealTimer) clearInterval(party.revealTimer);
+  if (party.outOfAreaTimer) clearInterval(party.outOfAreaTimer);
   if (party.endTimer) clearTimeout(party.endTimer);
   party.revealKick = null;
   party.revealTimer = null;
+  party.outOfAreaTimer = null;
   party.endTimer = null;
 }
 
@@ -558,6 +635,14 @@ function scheduleParty(party) {
     party.revealTimer.unref?.();
   }, firstRevealIn);
   party.revealKick.unref?.();
+
+  // Refresh out-of-area runner locations while any runner is outside. The
+  // first entry and the return are sent immediately from player:position.
+  party.outOfAreaTimer = setInterval(() => {
+    if (party.status !== 'active') return;
+    if (outOfAreaPins(party).length) sendOutOfArea(party);
+  }, OUT_OF_AREA_INTERVAL_MS);
+  party.outOfAreaTimer.unref?.();
 }
 
 /**
@@ -571,6 +656,7 @@ function endGame(party, winner) {
   party.endedAt = Date.now();
   clearPartyTimers(party);
   party.reviveCodes = {};
+  sendOutOfArea(party);
   io.to(party.id).emit('party:ended', { winner, at: party.endedAt });
   broadcast(party);
 }
@@ -596,6 +682,7 @@ function beginGame(party) {
     p.caught = false;
     p.caughtBy = null;
     p.caughtAt = null;
+    p.outOfArea = false;
     p.pos = null;
   }
   scheduleParty(party);
@@ -608,6 +695,7 @@ function eliminatePair(members, hunterName) {
     m.caught = true;
     m.caughtAt = now;
     m.caughtBy = hunterName;
+    m.outOfArea = false;
     m.pos = null;
   }
 }
@@ -705,6 +793,7 @@ io.on('connection', (socket) => {
       nextRevealAt: null,
       revealKick: null,
       revealTimer: null,
+      outOfAreaTimer: null,
       endTimer: null,
       chat: [],
       reviveUsed: {},
@@ -795,7 +884,10 @@ io.on('connection', (socket) => {
     cb({ ok: true, id: party.id, state: sanitize(party) });
     broadcast(party);
     sendPairDistances(party);
-    if (player.role === 'hunter') sendReveal(party, socket);
+    if (player.role === 'hunter') {
+      sendReveal(party, socket);
+      sendOutOfArea(party, socket);
+    }
     if (player.role === 'runner' && player.caught
       && pairReviveAvailable(party, player.pair)) {
       sendReviveCode(party, player.pair, socket);
@@ -851,6 +943,7 @@ io.on('connection', (socket) => {
     broadcast(party);
     sendPairDistances(party);
     sendReveal(party);
+    sendOutOfArea(party);
   });
 
   socket.on('party:kick', (payload = {}, done) => {
@@ -958,6 +1051,7 @@ io.on('connection', (socket) => {
       party.revealed = party.revealed.filter((pin) => pin.pair !== pair);
       sendReveal(party);
     }
+    sendOutOfArea(party);
 
     if (!activePairs(party).size) {
       // All pairs are caught: no revival is possible.
@@ -1009,6 +1103,7 @@ io.on('connection', (socket) => {
       member.caught = false;
       member.caughtBy = null;
       member.caughtAt = null;
+      member.outOfArea = false;
       member.pos = null;
     }
 
@@ -1024,6 +1119,7 @@ io.on('connection', (socket) => {
     io.to(party.id).emit('chat:message', message);
     broadcast(party);
     sendPairDistances(party);
+    sendOutOfArea(party);
     cb({ ok: true, pair });
   });
 
@@ -1048,6 +1144,12 @@ io.on('connection', (socket) => {
       heading: Number.isFinite(heading) ? ((heading % 360) + 360) % 360 : null,
       at: Date.now(),
     };
+    const wasOut = !!player.outOfArea;
+    player.outOfArea = !isPlayablePoint(party.settings, player.pos);
+    if (wasOut !== player.outOfArea) {
+      broadcast(party);
+      if (player.role === 'runner') sendOutOfArea(party);
+    }
     sendPairDistances(party);
     cb({ ok: true });
   });
@@ -1086,7 +1188,10 @@ function removePlayer(party, playerId) {
   // Losing the last runner ends the game in the hunters' favour.
   if (party.status === 'active') {
     if (!activePairs(party).size) endGame(party, 'hunters');
-    else sendPairDistances(party);
+    else {
+      sendPairDistances(party);
+      sendOutOfArea(party);
+    }
   }
 }
 
@@ -1119,6 +1224,9 @@ module.exports = {
   pairMembers,
   pairStats,
   leaderboard,
+  isPlayablePoint,
+  outOfAreaPins,
+  sendOutOfArea,
   pairReviveAvailable,
   offerRevive,
   sendReviveCode,
@@ -1129,4 +1237,5 @@ module.exports = {
   scheduleParty,
   clearPartyTimers,
   REVEAL_INTERVAL_MS,
+  OUT_OF_AREA_INTERVAL_MS,
 };

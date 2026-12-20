@@ -44,6 +44,8 @@ const state = {
   pairOpen: false,
   reveal: null,          // { at, nextAt, pins: [{ pair, lat, lng }] }
   revealMarkers: [],
+  outOfArea: null,       // { at, pins: [{ pair, lat, lng }] }
+  outOfAreaMarkers: [],
   positionTimer: null,
   catchPair: null,
   selfCaught: false,
@@ -204,6 +206,12 @@ socket.on('runner:distances', (payload) => {
 socket.on('party:reveal', (payload) => {
   state.reveal = payload && Array.isArray(payload.pins) ? payload : { pins: [] };
   renderRevealMarkers();
+});
+
+// Runners who leave the play area are exposed to hunters until they return.
+socket.on('runner:out-of-area', (payload) => {
+  state.outOfArea = payload && Array.isArray(payload.pins) ? payload : { pins: [] };
+  renderOutOfAreaMarkers();
 });
 
 // The revival code is private: the server sends it only to the caught pair.
@@ -730,6 +738,7 @@ function renderSettings(container, s) {
 /* ================================================================== */
 
 function myPlayer(party) {
+  if (!party || !Array.isArray(party.players)) return null;
   return party.players.find((p) => p.id === state.playerId) || null;
 }
 
@@ -754,6 +763,7 @@ function renderGame(party) {
   renderChat(party);
   renderPairPanel();
   renderRevealMarkers();
+  renderOutOfAreaMarkers();
   renderBoardPanel();
   syncTracking(party, me);
   renderResult(party, me);
@@ -1096,14 +1106,13 @@ function updateAreaWarning() {
   const banner = $('areaWarning');
   const view = $('view-game');
   if (!banner) return;
-  if (!state.userLatLng) {
-    banner.hidden = true;
-    if (view) view.classList.remove('is-out');
-    return;
-  }
-  const inside = isPlayable(state.userLatLng.lat, state.userLatLng.lng);
-  banner.hidden = inside;
-  if (view) view.classList.toggle('is-out', !inside);
+  const me = myPlayer(state.party);
+  const localOut = state.userLatLng
+    ? !isPlayable(state.userLatLng.lat, state.userLatLng.lng)
+    : false;
+  const outside = localOut || Boolean(me && me.outOfArea);
+  banner.hidden = !outside;
+  if (view) view.classList.toggle('is-out', outside);
 }
 
 /** True when a point is inside the running game's play area. */
@@ -1445,11 +1454,46 @@ function clearRevealMarkers() {
   state.revealMarkers = [];
 }
 
+/** Red pins for runners currently outside the play area (hunters only). */
+function renderOutOfAreaMarkers() {
+  const map = state.gameMap;
+  if (!map) return;
+  clearOutOfAreaMarkers();
+
+  const pins = state.outOfArea && Array.isArray(state.outOfArea.pins)
+    ? state.outOfArea.pins
+    : [];
+  if (!amHunter() || !pins.length) return;
+
+  pins.forEach((pin) => {
+    if (!pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) return;
+    const icon = L.divIcon({
+      className: 'reveal-pin-wrap',
+      html: '<div class="reveal-pin reveal-pin--out"><span class="reveal-pin__dot"></span>'
+        + '<span class="reveal-pin__label">RUNNER ' + escapeHtml(String(pin.pair))
+        + ' &middot; OUT</span></div>',
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+    const marker = L.marker([pin.lat, pin.lng], { icon, interactive: false, zIndexOffset: 450 })
+      .addTo(map);
+    state.outOfAreaMarkers.push(marker);
+  });
+}
+
+function clearOutOfAreaMarkers() {
+  const map = state.gameMap;
+  if (map) state.outOfAreaMarkers.forEach((m) => map.removeLayer(m));
+  state.outOfAreaMarkers = [];
+}
+
 /** Clears everything the hunter view accumulates between games. */
 function resetHunterView() {
   clearRevealMarkers();
+  clearOutOfAreaMarkers();
   state.pairDistances = {};
   state.reveal = null;
+  state.outOfArea = null;
   state.catchPair = null;
   state.pairOpen = false;
   state.boardOpen = false;
