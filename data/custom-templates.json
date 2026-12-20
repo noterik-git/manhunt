@@ -1,1 +1,31 @@
-[]
+[
+  {
+    "id": "custom-tuff-arena",
+    "name": "tuff arena",
+    "tagline": "Saved template",
+    "description": "Center 47.52006, 19.05038 · 800 m radius · 150 min · 3 hunters · 10 min escape",
+    "settings": {
+      "durationMin": 150,
+      "hunterCount": 3,
+      "escapeMin": 10,
+      "area": {
+        "name": "Custom area",
+        "radiusM": 800,
+        "center": {
+          "lat": 47.52006128704827,
+          "lng": 19.05038416385651
+        },
+        "boundary": null
+      },
+      "base": {
+        "lat": 47.52006128704827,
+        "lng": 19.05038416385651
+      },
+      "runnerPairs": true,
+      "boundary": {
+        "warningEnabled": true,
+        "returnMin": 10
+      }
+    }
+  }
+]
